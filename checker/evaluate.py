@@ -289,12 +289,68 @@ def conditions(node):
     _cond(node, out)
     seen, res = set(), []
     from .parse import show
+    atoms = []
     for c in out:
+        atoms.extend(atomize(c))
+    for c in atoms:
         key = (show(c[0]), c[1])
         if key not in seen:
             seen.add(key)
             res.append(c)
     return res
+
+
+def _nonzero_const(node):
+    try:
+        v = evaluate(node, {})
+        return vsign(v) != 0
+    except (KeyError, Undefined, Inexact):
+        return False
+
+
+def atomize(cond):
+    """Split a condition into simpler equivalent ones (valid inside the expression's domain):
+    c*u != 0 -> u != 0, u^n != 0 -> u != 0, sqrt(u) != 0 -> u != 0, e^u != 0 -> true, sqrt(u) >= 0 -> true."""
+    expr, op = cond
+    k = expr[0]
+    if op == "!=":
+        if k == "mul":
+            out = []
+            for f in expr[1]:
+                out.extend(atomize((f, "!=")))
+            return out
+        if k == "neg":
+            return atomize((expr[1], "!="))
+        if k == "div":
+            return atomize((expr[1], "!="))
+        if k == "pow":
+            if expr[1] == ("const", "e"):
+                return []
+            q = _const_exponent(expr[2])
+            if q is not None and q > 0:
+                return atomize((expr[1], "!="))
+            if q is not None and q < 0:
+                return []
+        if k == "fn" and expr[1] == "sqrt":
+            return atomize((expr[2][0], "!="))
+        if k in ("num", "const") or (not _has_var(expr) and _nonzero_const(expr)):
+            return [] if _nonzero_const(expr) else [cond]
+    if op == ">=":
+        if k == "fn" and expr[1] == "sqrt":
+            return []
+        if k == "pow" and expr[1] == ("const", "e"):
+            return []
+    if op == ">":
+        if k == "pow" and expr[1] == ("const", "e"):
+            return []
+        if k == "fn" and expr[1] == "sqrt":
+            return atomize((expr[2][0], ">"))
+    return [cond]
+
+
+def _has_var(node):
+    from .parse import variables
+    return bool(variables(node))
 
 
 def _cond(node, out):

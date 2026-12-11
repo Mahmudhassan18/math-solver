@@ -340,12 +340,20 @@ def solve_set(conds, v, extra_pts=()):
 def implied(cond, hyps, v):
     """True if cond holds wherever all hyps hold (exactly decided); False if not or unknown."""
     from .parse import show
-    key = (show(cond[0]), cond[1])
-    for h in hyps:
-        if (show(h[0]), h[1]) == key:
-            return True
+    from .evaluate import atomize
+    hatoms = [a for h in hyps for a in atomize(h)]
+    hkeys = {(show(h[0]), h[1]) for h in hatoms}
+    atoms = atomize(cond)
+    todo = [a for a in atoms if (show(a[0]), a[1]) not in hkeys]
+    if not todo:
+        return True
     if v is None:
         return False
+    rational_hyps = [h for h in hatoms if critical_points([h], v) is not None]
+    return all(_implied_rational(a, rational_hyps, v) for a in todo)
+
+
+def _implied_rational(cond, hyps, v):
     pts = critical_points(list(hyps) + [cond], v)
     if pts is None:
         return False

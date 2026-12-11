@@ -143,6 +143,34 @@ func normCond(c cond) []string {
 			}
 		}
 	}
+	if c.op == "!=" {
+		n := r.n
+		if len(n) == 1 {
+			// c * a1^k1 * a2^k2 != 0  <=>  each atom != 0
+			var out []string
+			for _, f := range n[0].fs {
+				switch {
+				case f.e.K == Var:
+					out = append(out, f.e.Name+" != 0")
+				case f.e.K == Func && f.e.Name == "sqrt":
+					out = append(out, normCond(cond{f.e.Args[0], "!="})...)
+				case f.e.K == Pow && f.e.Args[0].K == Const:
+					// e^u is never 0
+				case f.e.K == Pow && f.e.Args[1].K == Num && f.e.Args[1].V.Sign() > 0:
+					out = append(out, normCond(cond{f.e.Args[0], "!="})...)
+				default:
+					if f.e.HasAnyVar() {
+						out = append(out, Plain(f.e)+" != 0")
+					}
+				}
+			}
+			return out
+		}
+		if len(n) > 0 {
+			monic := polyScale(n, new(big.Rat).Inv(n[0].c))
+			return []string{Plain(polyToExpr(monic)) + " != 0"}
+		}
+	}
 	return []string{Plain(rfToExpr(r)) + " " + c.op + " 0"}
 }
 

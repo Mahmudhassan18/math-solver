@@ -270,7 +270,7 @@ func ruleRational(e *Expr, o CanonOpts) (*Expr, string, bool) {
 	}
 	N, D := e.Args[0], e.Args[1]
 	if !D.HasAnyVar() {
-		if D.K == Num && D.V.Sign() != 0 && N.HasAnyVar() {
+		if D.K == Num && D.V.Sign() != 0 && (N.HasAnyVar() || containsSqrt(N)) {
 			c := canonOrNil(e, o)
 			if c == nil {
 				return nil, "", false

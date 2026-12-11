@@ -39,7 +39,7 @@ type Result struct {
 	// solve only
 	Equation  string   `json:"equation,omitempty"`
 	Var       string   `json:"var,omitempty"`
-	Solutions []string `json:"solutions,omitempty"`
+	Solutions []string `json:"solutions"`
 	AllReal   bool     `json:"all_real,omitempty"`
 	ElapsedMS float64  `json:"elapsed_ms"`
 }

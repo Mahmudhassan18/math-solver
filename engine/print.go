@@ -201,7 +201,7 @@ func juxtapose(prev *Expr, prevS string, f *Expr, s string) bool {
 	startsParen := strings.HasPrefix(s, "(")
 	endsParen := strings.HasSuffix(prevS, ")")
 	// 3x, 3x^2, 3(x + 1)
-	if prev.K == Num && prev.V.IsInt() && prev.V.Sign() > 0 && (isVarPow(f) || (startsParen && f.K == Add)) {
+	if prev.K == Num && prev.V.IsInt() && (prev.V.Sign() > 0 || prevS[0] == '-') && (isVarPow(f) || startsParen) {
 		return true
 	}
 	// (1/2)x, (x - 1)(x + 1), (x + 1)x

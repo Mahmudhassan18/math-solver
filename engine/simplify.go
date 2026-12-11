@@ -774,7 +774,7 @@ func Simplify(input string) Result {
 	res := Result{Type: "simplify", Input: input, Steps: []Step{}, Assume: []string{}}
 	e, err := Parse(input)
 	if err != nil {
-		res.Status, res.Message = "error", err.Error()
+		res.readError(err)
 		return res
 	}
 	res.ReadAs, res.ReadTeX = Explicit(e), LaTeX(e)

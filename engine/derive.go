@@ -157,7 +157,7 @@ func Derive(input string) Result {
 	res := Result{Type: "derive", Input: input, Steps: []Step{}, Assume: []string{}}
 	f, err := Parse(input)
 	if err != nil {
-		res.Status, res.Message = "error", err.Error()
+		res.readError(err)
 		return res
 	}
 	res.ReadAs, res.ReadTeX = Explicit(f), LaTeX(f)

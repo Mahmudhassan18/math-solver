@@ -95,7 +95,7 @@ func Solve(input string) Result {
 	res := Result{Type: "solve", Input: input, Steps: []Step{}, Assume: []string{}}
 	L, R, err := ParseEquation(input)
 	if err != nil {
-		res.Status, res.Message = "error", err.Error()
+		res.readError(err)
 		return res
 	}
 	e := eqn{L, R}

@@ -165,7 +165,9 @@ func TestLaTeX(t *testing.T) {
 	cases := map[string]string{
 		"x^2/2":       `\frac{x^{2}}{2}`,
 		"sqrt(x+1)":   `\sqrt{x + 1}`,
-		"2*sqrt(2)":   `2\sqrt{2}`,
+		"2*sqrt(2)":   `2 \sqrt{2}`,
+		"x^2*sin(x)":  `x^{2} \sin\left(x\right)`,
+		"pi*x":        `\pi x`,
 		"log(x)":      `\log_{10}\left(x\right)`,
 		"log(x, 2)":   `\log_{2}\left(x\right)`,
 		"sin(x) - pi": `\sin\left(x\right) - \pi`,

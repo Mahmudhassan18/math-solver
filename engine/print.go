@@ -284,9 +284,10 @@ func LaTeX(e *Expr) string {
 				s = `\left(` + s + `\right)`
 			}
 			if i > 0 {
-				prev := e.Args[i-1]
-				if f.K == Num || (prev.K != Num && f.K != Add && !(isVarPow(f))) || (f.K == Pow && f.Args[0].K == Num) {
+				if f.K == Num || (f.K == Pow && f.Args[0].K == Num) || (f.K == Neg) {
 					b.WriteString(` \cdot `)
+				} else if e.Args[i-1].K != Num || !isVarPow(f) {
+					b.WriteString(" ")
 				}
 			}
 			b.WriteString(s)

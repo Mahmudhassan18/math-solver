@@ -32,6 +32,7 @@ type Result struct {
 	ReadTeX   string   `json:"read_as_latex,omitempty"`
 	Status    string   `json:"status"` // ok, refused, error
 	Message   string   `json:"message,omitempty"`
+	ErrorPos  int      `json:"error_pos,omitempty"` // 1-based position of a reading error
 	Steps     []Step   `json:"steps"`
 	Answer    string   `json:"answer,omitempty"`
 	AnswerTeX string   `json:"answer_latex,omitempty"`
@@ -206,3 +207,12 @@ func addUnique(list []string, items ...string) []string {
 
 // ratText prints a rational for messages.
 func ratText(r *big.Rat) string { return r.RatString() }
+
+// readError fills in a reading error, with its position when known.
+func (r *Result) readError(err error) {
+	r.Status, r.Message = "error", err.Error()
+	if pe, ok := err.(*ParseError); ok {
+		r.Message = pe.Msg
+		r.ErrorPos = pe.Pos + 1
+	}
+}

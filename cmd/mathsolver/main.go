@@ -36,6 +36,9 @@ func run(cmd string) engine.Result {
 		res = engine.Solve(rest)
 	case "derive", "differentiate", "diff", "d/dx":
 		res = engine.Derive(rest)
+	case "integrate", "integral", "limit", "lim":
+		res = engine.Result{Input: cmd, Status: "error", Steps: []engine.Step{}, Assume: []string{},
+			Message: verb + " is not supported (only simplify, solve and derive)"}
 	default:
 		res = engine.Result{Input: cmd, Status: "error", Steps: []engine.Step{}, Assume: []string{},
 			Message: "start with simplify, solve or derive, e.g. \"solve 2x + 3 = 7\""}
@@ -46,7 +49,7 @@ func run(cmd string) engine.Result {
 
 func main() {
 	args := os.Args[1:]
-	asJSON, batch, check := false, false, true
+	asJSON, batch, check, latex := false, false, true, false
 	var words []string
 	for _, a := range args {
 		switch a {
@@ -56,6 +59,8 @@ func main() {
 			batch = true
 		case "--no-check":
 			check = false
+		case "--latex":
+			latex = true
 		case "-h", "--help":
 			fmt.Println(usage)
 			return
@@ -80,14 +85,14 @@ func main() {
 		if check && res.Status == "ok" {
 			verdicts = runChecker(res)
 		}
-		printHuman(res, verdicts)
+		printHuman(res, verdicts, latex)
 	}
 	if res.Status == "error" {
 		os.Exit(1)
 	}
 }
 
-const usage = `usage: mathsolver [--json] [--no-check] "simplify EXPR" | "solve EQUATION" | "derive EXPR"
+const usage = `usage: mathsolver [--json] [--latex] [--no-check] "simplify EXPR" | "solve EQUATION" | "derive EXPR"
        mathsolver --batch   (JSON lines {"id":..,"cmd":..} on stdin)`
 
 func runBatch() {
@@ -174,6 +179,13 @@ func runChecker(res engine.Result) *checkOutput {
 }
 
 func show(v any) string {
+	if xs, ok := v.([]any); ok {
+		var ss []string
+		for _, x := range xs {
+			ss = append(ss, fmt.Sprint(x))
+		}
+		v = ss
+	}
 	switch x := v.(type) {
 	case string:
 		return x
@@ -186,10 +198,13 @@ func show(v any) string {
 	return fmt.Sprint(v)
 }
 
-func printHuman(res engine.Result, ver *checkOutput) {
-	fmt.Printf("Input:    %s\n", res.Input)
+func printHuman(res engine.Result, ver *checkOutput, latex bool) {
+	fmt.Printf("Problem:  %s\n", strings.TrimSpace(res.Type+" "+res.Input))
 	if res.Status == "error" {
 		fmt.Printf("Error:    %s\n", res.Message)
+		if res.ErrorPos > 0 {
+			fmt.Printf("          %s\n          %s^\n", res.Input, strings.Repeat(" ", res.ErrorPos-1))
+		}
 		return
 	}
 	fmt.Printf("Read as:  %s\n", res.ReadAs)
@@ -207,6 +222,9 @@ func printHuman(res engine.Result, ver *checkOutput) {
 			}
 			fmt.Printf("%3d. %s%s\n", i+1, s.Reason, mark)
 			fmt.Printf("       %s\n", show(s.To))
+			if latex {
+				fmt.Printf("       LaTeX: %s\n", show(s.ToTeX))
+			}
 		}
 	}
 	fmt.Println()

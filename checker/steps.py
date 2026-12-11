@@ -28,9 +28,13 @@ from . import domain
 
 
 class StepResult:
-    def __init__(self, ok, why=""):
+    """ok: verified.  Otherwise status says whether the step is shown to be 'wrong'
+    or could only not be proven ('unverified')."""
+
+    def __init__(self, ok, why="", status=None):
         self.ok = ok
         self.why = why
+        self.status = status or ("ok" if ok else "wrong")
 
     def __bool__(self):
         return self.ok
@@ -53,7 +57,7 @@ def _var_of(nodes):
     for n in nodes:
         vs |= variables(n)
     vs = sorted(vs)
-    return vs[0] if len(vs) == 1 else (vs[0] if not vs else None)
+    return vs[0] if len(vs) == 1 else None
 
 
 def check_step(step):
@@ -72,7 +76,7 @@ def _check_expr(step):
     v = compare(step["from"], step["to"], asm)
     if v.kind == "SAME":
         return StepResult(True)
-    return StepResult(False, str(v))
+    return StepResult(False, str(v), "wrong" if v.kind == "DIFFERENT" else "unverified")
 
 
 def proportional(f, g, asm, v):
@@ -99,6 +103,10 @@ def proportional(f, g, asm, v):
             c = ratio.rational()
             break
     if c is None:
+        # values were not exact: try the common factors 1 and -1 directly
+        for cand in (Fraction(1), Fraction(-1)):
+            if compare(g, ("mul", [("num", cand), f]), region).kind == "SAME":
+                return True, cand
         # f may be identically zero: then g must be too
         verdict = compare(g, ("num", Fraction(0)), region)
         fz = compare(f, ("num", Fraction(0)), region)

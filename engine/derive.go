@@ -173,6 +173,10 @@ func Derive(input string) Result {
 		return res
 	}
 	res.Var = v
+	if u := undefinedConstant(f); u != nil {
+		res.Status, res.Message = "refused", Plain(u)+" is not a real number"
+		return res
+	}
 	if _, err := Canon(f, CanonOpts{}); err != nil && strings.Contains(err.Error(), "undefined") {
 		res.Status, res.Message = "refused", "the function is not defined: "+err.Error()
 		return res

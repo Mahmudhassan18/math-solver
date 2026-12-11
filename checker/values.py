@@ -84,6 +84,72 @@ class Alg:
     def rat(q):
         return Alg({1: Fraction(q)})
 
+    @staticmethod
+    def of(x):
+        return x if isinstance(x, Alg) else Alg.rat(x)
+
+    # --- number-like behaviour so polynomials can have Alg coefficients ---
+    def __radd__(self, o):
+        return Alg.of(o) + self
+
+    def __rsub__(self, o):
+        return Alg.of(o) - self
+
+    def __rmul__(self, o):
+        return Alg.of(o) * self
+
+    def __truediv__(self, o):
+        return self * Alg.of(o).inverse()
+
+    def __rtruediv__(self, o):
+        return Alg.of(o) * self.inverse()
+
+    def __eq__(self, o):
+        if isinstance(o, (int, Fraction, Alg)):
+            return (self - Alg.of(o)).is_zero()
+        return NotImplemented
+
+    def __ne__(self, o):
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
+
+    def __hash__(self):
+        if self.is_rational():
+            return hash(self.rational())
+        return hash(frozenset(self.c.items()))
+
+    def __lt__(self, o):
+        return (self - Alg.of(o)).sign() < 0
+
+    def __gt__(self, o):
+        return (self - Alg.of(o)).sign() > 0
+
+    def __le__(self, o):
+        return not self.__gt__(o)
+
+    def __ge__(self, o):
+        return not self.__lt__(o)
+
+    def __bool__(self):
+        return not self.is_zero()
+
+    def __str__(self):
+        if self.is_rational():
+            return str(self.rational())
+        parts = []
+        for m in sorted(self.c):
+            c = self.c[m]
+            if m == 1:
+                parts.append(str(c))
+            else:
+                r = "sqrt(%d)" % m
+                if c.denominator != 1:
+                    r = "%s*%s/%d" % (c.numerator, r, c.denominator) if c.numerator != 1 else "%s/%d" % (r, c.denominator)
+                elif c != 1:
+                    r = "%s*%s" % (c.numerator, r)
+                parts.append(r)
+        return " + ".join(parts).replace("+ -", "- ")
+
     def is_zero(self):
         return not self.c
 
@@ -94,6 +160,7 @@ class Alg:
         return self.c.get(1, Fraction(0))
 
     def __add__(self, o):
+        o = Alg.of(o)
         c = dict(self.c)
         for m, v in o.c.items():
             c[m] = c.get(m, 0) + v
@@ -103,9 +170,10 @@ class Alg:
         return Alg({m: -v for m, v in self.c.items()})
 
     def __sub__(self, o):
-        return self + (-o)
+        return self + (-Alg.of(o))
 
     def __mul__(self, o):
+        o = Alg.of(o)
         c = {}
         for m1, v1 in self.c.items():
             for m2, v2 in o.c.items():

@@ -782,6 +782,10 @@ func Simplify(input string) Result {
 		res.Status, res.Message = "refused", "use 'derive' for derivatives"
 		return res
 	}
+	if u := undefinedConstant(e); u != nil {
+		res.Status, res.Message = "refused", Plain(u)+" is not a real number"
+		return res
+	}
 	steps, final, assume, err := simplifySteps(e, CanonOpts{}, nil, "")
 	if err != nil {
 		res.Status, res.Message = "refused", "cannot simplify: "+err.Error()

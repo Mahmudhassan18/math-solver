@@ -10,7 +10,7 @@ from fractions import Fraction
 from math import gcd
 
 from .evaluate import holds, evaluate
-from .values import Undefined, Inexact
+from .values import Undefined, Inexact, Alg
 
 
 # ------------------------------------------------------------ polynomials (lists of Fractions, low -> high)
@@ -70,6 +70,17 @@ def to_ratfunc(node, v):
         return [node[1]], [Fraction(1)]
     if k == "var":
         return ([Fraction(0), Fraction(1)], [Fraction(1)]) if node[1] == v else None
+    from .parse import variables
+    if v not in variables(node):
+        # a constant: fine if it is an exact (possibly irrational) algebraic number
+        try:
+            val = evaluate(node, {})
+        except (Undefined, Inexact, KeyError):
+            return None
+        if not isinstance(val, Alg):
+            return None
+        c = val.rational() if val.is_rational() else val
+        return ([c] if c != 0 else []), [Fraction(1)]
     if k == "add":
         P, Q = [], [Fraction(1)]
         for a in node[1]:
@@ -166,6 +177,34 @@ def real_roots(p):
         return None
     if len(p) == 1:
         return []
+    if any(isinstance(c, Alg) for c in p):
+        lead = p[-1]
+        q = [c / lead for c in p]
+        q = [Alg.of(c) for c in q]
+        if all(c.is_rational() for c in q):
+            return real_roots([c.rational() for c in q])
+        if q[0].is_zero():
+            rest = real_roots(q[1:])
+            return None if rest is None else sorted(set([Fraction(0)] + list(rest)))
+        if len(q) == 2:
+            r = -q[0]
+            return [r.rational() if r.is_rational() else r]
+        if len(q) == 3:
+            from .values import alg_sqrt
+            b, c = q[1], q[0]
+            D = b * b - 4 * c
+            sgn = D.sign()
+            if sgn < 0:
+                return []
+            if sgn == 0:
+                r = -b / 2
+                return [r.rational() if r.is_rational() else r]
+            sq = alg_sqrt(D) if D.is_rational() else None
+            if sq is None:
+                return None
+            out = [(-b - sq) / 2, (-b + sq) / 2]
+            return [r.rational() if r.is_rational() else r for r in out]
+        return None
     den = 1
     for c in p:
         den = den * c.denominator // gcd(den, c.denominator)
@@ -311,6 +350,15 @@ def _fmt(q):
     return str(q)
 
 
+def _approx(q):
+    """A Fraction close to q (an Alg or Fraction)."""
+    if isinstance(q, Alg):
+        if q.is_rational():
+            return q.rational()
+        return Fraction(q.to_decimal(40)).limit_denominator(10 ** 12)
+    return q
+
+
 def _fmt_interval(iv, v):
     lo, lc, hi, hc = iv
     if lo is not None and hi is not None and lo == hi:
@@ -350,7 +398,92 @@ def implied(cond, hyps, v):
     if v is None:
         return False
     rational_hyps = [h for h in hatoms if critical_points([h], v) is not None]
-    return all(_implied_rational(a, rational_hyps, v) for a in todo)
+    return all(_implied_rational(a, rational_hyps, v) or _same_numerator(a, hatoms, v)
+               or _same_as_hyp(a, hatoms) for a in todo)
+
+
+def _proportional(p, q):
+    p, q = ptrim(list(p)), ptrim(list(q))
+    if len(p) != len(q) or not p or p[-1] == 0:
+        return False
+    c = q[-1] / p[-1]
+    return all(c * a == b for a, b in zip(p, q))
+
+
+def _same_numerator(cond, hyps, v):
+    """N/D != 0 follows from a hypothesis H != 0 whose numerator is c*N (c a nonzero constant):
+    H != 0 forces its numerator, hence N, to be nonzero."""
+    if cond[1] != "!=":
+        return False
+    r = to_ratfunc(cond[0], v)
+    if r is None:
+        return False
+    for h in hyps:
+        if h[1] != "!=":
+            continue
+        rh = to_ratfunc(h[0], v)
+        if rh is not None and _proportional(r[0], rh[0]):
+            return True
+    return False
+
+
+_depth = [0]
+
+
+def _same_as_hyp(cond, hyps):
+    """cond is implied if some hypothesis states the same relation about an equal expression
+    (equal as functions, with the same domain), e.g. sin(x*(-4)) > 0 and sin(-4x) > 0."""
+    if _depth[0] > 3:
+        return False
+    from .compare import compare
+    _depth[0] += 1
+    try:
+        for h in hyps:
+            if h[1] == cond[1] and compare(cond[0], h[0]).kind == "SAME":
+                return True
+        if cond[1] == "!=":
+            return _product_of_hyps(cond[0], [h[0] for h in hyps if h[1] == "!="], hyps)
+    finally:
+        _depth[0] -= 1
+    return False
+
+
+def _product_of_hyps(expr, factors, hyps):
+    """expr != 0 follows if expr equals c * (product of some hypothesis factors) for a constant c != 0."""
+    import itertools
+    from .compare import compare, sample_points
+    from .parse import variables
+    from .values import Alg, to_dec
+    factors = factors[:5]
+    vs = sorted(variables(expr))
+    pts = sample_points(vs, list(hyps), 4242, 12) if vs else [{}]
+    for size in range(1, len(factors) + 1):
+        for combo in itertools.combinations(factors, size):
+            prod = combo[0] if size == 1 else ("mul", list(combo))
+            c = None
+            for env in pts:
+                try:
+                    a, b = evaluate(expr, env), evaluate(prod, env)
+                    if isinstance(a, Alg) and isinstance(b, Alg):
+                        if b.is_zero():
+                            continue
+                        r = a / b
+                        if not r.is_rational():
+                            break
+                        c = r.rational()
+                    else:
+                        db = to_dec(b)
+                        if db == 0:
+                            continue
+                        c = Fraction(to_dec(a) / db).limit_denominator(10000)
+                    break
+                except (Undefined, Inexact, ZeroDivisionError):
+                    continue
+            if c is None or c == 0:
+                continue
+            if compare(expr, ("mul", [("num", c), prod])).kind == "SAME":
+                return True
+    return False
 
 
 def _implied_rational(cond, hyps, v):

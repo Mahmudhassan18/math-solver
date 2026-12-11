@@ -116,6 +116,10 @@ func Solve(input string) Result {
 		res.Status, res.Message = "refused", "equations with derivatives are not supported"
 		return res
 	}
+	if u := undefinedConstant(AddE(L, R)); u != nil {
+		res.Status, res.Message = "refused", Plain(u)+" is not a real number"
+		return res
+	}
 	s := &solver{v: v, orig: e, eqs: []eqn{e}, steps: []Step{}}
 	var sq, den, other bool
 	scan(L, v, &sq, &den, &other)

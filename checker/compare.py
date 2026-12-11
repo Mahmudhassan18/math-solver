@@ -36,6 +36,17 @@ def _as_cond(c):
 
 
 def _rand_point(rng, lo=None, hi=None):
+    """A random rational strictly between lo and hi (Fractions or exact Alg numbers)."""
+    from .values import Alg
+    if isinstance(lo, Alg) or isinstance(hi, Alg):
+        alo = None if lo is None else domain._approx(lo)
+        ahi = None if hi is None else domain._approx(hi)
+        for _ in range(40):
+            y = _rand_point(rng, alo, ahi)
+            if (lo is None or Alg.of(y) > lo) and (hi is None or Alg.of(y) < hi):
+                return y
+        mid = (alo if alo is not None else ahi - 1) if ahi is None or alo is None else (alo + ahi) / 2
+        return mid
     den = rng.choice([1, 1, 2, 3, 4, 5, 7, 11])
     if lo is None and hi is None:
         lo, hi = Fraction(-9), Fraction(9)
@@ -99,8 +110,12 @@ def compare(a, b, assume=(), seed=12345):
     for round_ in range(3):
         pts = sample_points(vars_, asm + ca + cb, seed + round_, count=40 if round_ == 0 else 80)
         if round_ == 2:
-            # also try plain random points in case the region analysis failed
-            pts = sample_points(vars_, [], seed + 99, count=80)
+            # also try plain random points, near and far, in case the region analysis failed
+            pts = sample_points(vars_, [], seed + 99, count=40)
+            rng = random.Random(seed + 7)
+            for _ in range(60):
+                mag = Fraction(rng.choice([1, -1]) * rng.randint(10, 3000), rng.choice([1, 3, 7]))
+                pts.append({v: mag + Fraction(rng.randint(0, 99), 100) for v in vars_})
         for env in pts:
             tried += 1
             try:

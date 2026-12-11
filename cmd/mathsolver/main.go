@@ -129,8 +129,9 @@ func runBatch() {
 
 type checkOutput struct {
 	Steps []struct {
-		OK  bool   `json:"ok"`
-		Why string `json:"why"`
+		OK     bool   `json:"ok"`
+		Why    string `json:"why"`
+		Status string `json:"status"`
 	} `json:"steps"`
 	Final *struct {
 		OK  bool   `json:"ok"`
@@ -216,6 +217,8 @@ func printHuman(res engine.Result, ver *checkOutput, latex bool) {
 			if ver != nil {
 				if ver.Steps[i].OK {
 					mark = "   [checked]"
+				} else if ver.Steps[i].Status == "unverified" {
+					mark = "   [not verified: the checker could not prove this step (" + ver.Steps[i].Why + ")]"
 				} else {
 					mark = "   [CHECK FAILED: " + ver.Steps[i].Why + "]"
 				}

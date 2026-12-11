@@ -16,12 +16,21 @@ def num(q):
 
 def evaluate(node, env):
     """Value of node at env (dict var -> Fraction).  Alg when exact, Decimal otherwise.
-    Raises Undefined outside the domain."""
+    Raises Undefined outside the domain, Inexact when a value cannot be computed reliably."""
+    try:
+        return _evaluate(node, env)
+    except (ArithmeticError, OverflowError) as e:
+        if isinstance(e, ZeroDivisionError):
+            raise Undefined("division by zero")
+        raise Inexact("number too large: %s" % type(e).__name__)
+
+
+def _evaluate(node, env):
     k = node[0]
     if k == "num":
         return Alg.rat(node[1])
     if k == "var":
-        return Alg.rat(env[node[1]])
+        return Alg.of(env[node[1]])
     if k == "const":
         return Decimal(1).exp() if node[1] == "e" else dpi()
     if k == "add":
@@ -59,6 +68,8 @@ def _add(a, b):
 
 
 def _mul(a, b):
+    if (isinstance(a, Alg) and a.is_zero()) or (isinstance(b, Alg) and b.is_zero()):
+        return Alg()
     if isinstance(a, Alg) and isinstance(b, Alg):
         try:
             return a * b
@@ -314,6 +325,13 @@ def atomize(cond):
     expr, op = cond
     k = expr[0]
     if op == "!=":
+        if k == "add":
+            common = _common_factors(expr[1])
+            if common is not None:
+                out = []
+                for f in common[0]:
+                    out.extend(atomize((f, "!=")))
+                return out + atomize((common[1], "!="))
         if k == "mul":
             out = []
             for f in expr[1]:
@@ -335,6 +353,12 @@ def atomize(cond):
             return atomize((expr[2][0], "!="))
         if k in ("num", "const") or (not _has_var(expr) and _nonzero_const(expr)):
             return [] if _nonzero_const(expr) else [cond]
+    if op in (">=", ">") and k == "pow" and expr[1] != ("const", "e"):
+        q = _const_exponent(expr[2])
+        if q is not None and q.denominator == 1 and q > 0:
+            if q.numerator % 2 == 0:
+                return [] if op == ">=" else atomize((expr[1], "!="))
+            return atomize((expr[1], op))
     if op == ">=":
         if k == "fn" and expr[1] == "sqrt":
             return []
@@ -346,6 +370,42 @@ def atomize(cond):
         if k == "fn" and expr[1] == "sqrt":
             return atomize((expr[2][0], ">"))
     return [cond]
+
+
+def _term_factors(t):
+    if t[0] == "neg":
+        return [("num", Fraction(-1))] + _term_factors(t[1])
+    if t[0] == "mul":
+        out = []
+        for f in t[1]:
+            out.extend(_term_factors(f))
+        return out
+    return [t]
+
+
+def _common_factors(terms):
+    """For a sum whose terms share factors: (shared factors, sum of the rest), else None.
+    a*b + a*c = a*(b + c) is an identity, so this keeps the zero set exactly."""
+    from .parse import show
+    lists = [_term_factors(t) for t in terms]
+    first = lists[0]
+    common = []
+    rest = [list(l) for l in lists]
+    for f in first:
+        if f[0] == "num":
+            continue
+        key = show(f)
+        if all(any(show(g) == key for g in r) for r in rest):
+            common.append(f)
+            for r in rest:
+                for i, g in enumerate(r):
+                    if show(g) == key:
+                        del r[i]
+                        break
+    if not common:
+        return None
+    parts = [("mul", r) if len(r) > 1 else (r[0] if r else ("num", Fraction(1))) for r in rest]
+    return common, ("add", parts)
 
 
 def _has_var(node):

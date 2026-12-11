@@ -26,7 +26,7 @@ def main(argv):
     if argv and argv[0] == "steps":
         res = json.load(sys.stdin)
         steps, final = check_result(res)
-        out = {"steps": [{"ok": s.ok, "why": s.why} for s in steps],
+        out = {"steps": [{"ok": s.ok, "why": s.why, "status": s.status} for s in steps],
                "final": None if final is None else {"ok": final.ok, "why": final.why}}
         print(json.dumps(out))
         return 0 if all(steps) and (final is None or final) else 1
